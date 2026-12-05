@@ -1,0 +1,53 @@
+{
+  "company_name": "TEST2",
+  "party_ledgers": [
+    {
+      "name": "Sharma Traders",
+      "parent": "Sundry Creditors",
+      "aliases": ["Sharma Trader", "Sharma Hardware", "M/s Sharma Traders"]
+    },
+    {
+      "name": "Metro Hardware",
+      "parent": "Sundry Debtors",
+      "aliases": ["Metro Hardwares", "Metro Tools", "M/s Metro Hardware"]
+    },
+    {
+      "name": "Apex Metals Pvt Ltd",
+      "parent": "Sundry Creditors",
+      "aliases": ["Apex Metals", "Apex Metal"]
+    },
+    {
+      "name": "Zenith Electricals",
+      "parent": "Sundry Debtors",
+      "aliases": ["Zenith Electric", "Zenith Electrical"]
+    },
+    {
+      "name": "INTEGRATED ENTERPRISES INDIA PVT LTD",
+      "parent": "Sundry Creditors",
+      "aliases": ["Integrated Enterprises", "Integrated"]
+    },
+    {
+      "name": "Cash",
+      "parent": "Cash-in-Hand",
+      "aliases": ["Cash Account"]
+    }
+  ],
+  "trade_ledgers": {
+    "Purchase": "Purchase Account",
+    "Sales": "Sales Account"
+  },
+  "units": [
+    {"name": "Nos", "formal_name": "Numbers", "aliases": ["nos", "no", "unit", "units", "pcs", "pieces", "pc"]},
+    {"name": "Boxes", "formal_name": "Box Pack", "aliases": ["box", "boxes", "bx"]},
+    {"name": "Kg", "formal_name": "Kilograms", "aliases": ["kg", "kgs", "kilogram", "kilograms"]},
+    {"name": "Mtr", "formal_name": "Meters", "aliases": ["m", "mtr", "mtrs", "meter", "meters"]}
+  ],
+  "stock_items": [
+    {"name": "Copper Wire 2mm", "unit": "Boxes", "aliases": ["Copper Wire 2 mm", "2mm Copper Wire"]},
+    {"name": "Copper Wire", "unit": "Nos", "aliases": ["Copper Wire Coil", "Copper Cable"]},
+    {"name": "Steel Rod 12mm", "unit": "Nos", "aliases": ["Steel Rod", "12mm Steel Rod"]},
+    {"name": "PVC Conduit 25mm", "unit": "Mtr", "aliases": ["PVC Conduit", "PVC Pipe 25mm"]},
+    {"name": "LED Panel 24W", "unit": "Nos", "aliases": ["LED Panel", "24W LED Panel"]},
+    {"name": "Banco Products", "unit": "Nos", "aliases": ["BANCO PRODUCTS", "Banco Products India"]}
+  ]
+}

@@ -1,0 +1,130 @@
+<ENVELOPE>
+ <HEADER>
+  <TALLYREQUEST>Import Data</TALLYREQUEST>
+ </HEADER>
+ <BODY>
+  <IMPORTDATA>
+   <REQUESTDESC>
+    <REPORTNAME>All Masters</REPORTNAME>
+    <STATICVARIABLES>
+     <SVCURRENTCOMPANY>TEST2</SVCURRENTCOMPANY>
+    </STATICVARIABLES>
+   </REQUESTDESC>
+   <REQUESTDATA>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <UNIT NAME="Nos" ACTION="Create">
+      <NAME>Nos</NAME>
+      <ORIGINALNAME>Numbers</ORIGINALNAME>
+      <ISSIMPLEUNIT>Yes</ISSIMPLEUNIT>
+     </UNIT>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <UNIT NAME="Boxes" ACTION="Create">
+      <NAME>Boxes</NAME>
+      <ORIGINALNAME>Box Pack</ORIGINALNAME>
+      <ISSIMPLEUNIT>Yes</ISSIMPLEUNIT>
+     </UNIT>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <UNIT NAME="Kg" ACTION="Create">
+      <NAME>Kg</NAME>
+      <ORIGINALNAME>Kilograms</ORIGINALNAME>
+      <ISSIMPLEUNIT>Yes</ISSIMPLEUNIT>
+     </UNIT>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <UNIT NAME="Mtr" ACTION="Create">
+      <NAME>Mtr</NAME>
+      <ORIGINALNAME>Meters</ORIGINALNAME>
+      <ISSIMPLEUNIT>Yes</ISSIMPLEUNIT>
+     </UNIT>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Purchase Account" ACTION="Create">
+      <NAME>Purchase Account</NAME>
+      <PARENT>Purchase Accounts</PARENT>
+      <AFFECTSSTOCK>Yes</AFFECTSSTOCK>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Sales Account" ACTION="Create">
+      <NAME>Sales Account</NAME>
+      <PARENT>Sales Accounts</PARENT>
+      <AFFECTSSTOCK>Yes</AFFECTSSTOCK>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Sharma Traders" ACTION="Create">
+      <NAME>Sharma Traders</NAME>
+      <PARENT>Sundry Creditors</PARENT>
+      <ISBILLWISEON>No</ISBILLWISEON>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Metro Hardware" ACTION="Create">
+      <NAME>Metro Hardware</NAME>
+      <PARENT>Sundry Debtors</PARENT>
+      <ISBILLWISEON>No</ISBILLWISEON>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Apex Metals Pvt Ltd" ACTION="Create">
+      <NAME>Apex Metals Pvt Ltd</NAME>
+      <PARENT>Sundry Creditors</PARENT>
+      <ISBILLWISEON>No</ISBILLWISEON>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Zenith Electricals" ACTION="Create">
+      <NAME>Zenith Electricals</NAME>
+      <PARENT>Sundry Debtors</PARENT>
+      <ISBILLWISEON>No</ISBILLWISEON>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="INTEGRATED ENTERPRISES INDIA PVT LTD" ACTION="Create">
+      <NAME>INTEGRATED ENTERPRISES INDIA PVT LTD</NAME>
+      <PARENT>Sundry Creditors</PARENT>
+      <ISBILLWISEON>No</ISBILLWISEON>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <STOCKITEM NAME="Copper Wire 2mm" ACTION="Create">
+      <NAME>Copper Wire 2mm</NAME>
+      <BASEUNITS>Boxes</BASEUNITS>
+     </STOCKITEM>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <STOCKITEM NAME="Copper Wire" ACTION="Create">
+      <NAME>Copper Wire</NAME>
+      <BASEUNITS>Nos</BASEUNITS>
+     </STOCKITEM>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <STOCKITEM NAME="Steel Rod 12mm" ACTION="Create">
+      <NAME>Steel Rod 12mm</NAME>
+      <BASEUNITS>Nos</BASEUNITS>
+     </STOCKITEM>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <STOCKITEM NAME="PVC Conduit 25mm" ACTION="Create">
+      <NAME>PVC Conduit 25mm</NAME>
+      <BASEUNITS>Mtr</BASEUNITS>
+     </STOCKITEM>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <STOCKITEM NAME="LED Panel 24W" ACTION="Create">
+      <NAME>LED Panel 24W</NAME>
+      <BASEUNITS>Nos</BASEUNITS>
+     </STOCKITEM>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <STOCKITEM NAME="Banco Products" ACTION="Create">
+      <NAME>Banco Products</NAME>
+      <BASEUNITS>Nos</BASEUNITS>
+     </STOCKITEM>
+    </TALLYMESSAGE>
+   </REQUESTDATA>
+  </IMPORTDATA>
+ </BODY>
+</ENVELOPE>

@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+.adk/
+__pycache__/
+*.pyc
+audit_log.xlsx
+voucher.xml
