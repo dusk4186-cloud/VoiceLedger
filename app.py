@@ -81,6 +81,7 @@ def _init_state() -> None:
         "elapsed_sec": 0.0,
         "trace_log": [],
         "live_voice": None,
+        "last_transcript": None,
         "push_result": None,
         "source_label": "",
     }
@@ -106,6 +107,8 @@ def _begin_new_entry(draft: VoucherDraft, source_label: str, api_key: str, edu_m
     st.session_state.approved = False
     st.session_state.fields_corrected = 0
     st.session_state.push_result = None
+    st.session_state.live_voice = None
+    st.session_state.last_transcript = None
     st.session_state.trace_log = []
     st.session_state.source_label = source_label
 
@@ -425,6 +428,10 @@ with right_col:
                         )
                         st.caption("Spoken via browser Web Speech fallback (WebSocket Live unavailable on current key).")
 
+            if st.session_state.last_transcript:
+                with st.chat_message("user"):
+                    st.write(f"Heard: {st.session_state.last_transcript}")
+
             reply_mic = st.audio_input("Speak correction or say 'Yes' / 'Approve'", key="reply_mic")
             reply_text = st.text_input(
                 "Or type correction / approval (mic fallback)",
@@ -448,6 +455,8 @@ with right_col:
                             api_key=api_key,
                         )
                     updates = patch.model_dump(exclude={"approved", "transcript"}, exclude_none=True)
+                    st.session_state.last_transcript = patch.transcript or reply_text.strip() or "[No speech detected]"
+                    _log_trace("mic_transcript", f"Heard: {st.session_state.last_transcript}")
                     _apply_updates(updates, patch.approved, api_key, edu_mode)
                     if st.session_state.approved:
                         _execute_tally_push(company_name, tally_url, edu_mode)

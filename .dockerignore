@@ -1,0 +1,8 @@
+.env
+.env.*
+.adk/
+.git/
+__pycache__/
+*.pyc
+audit_log.xlsx
+voucher.xml

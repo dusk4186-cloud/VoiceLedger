@@ -131,10 +131,13 @@ def parse_correction_or_approval(
     prompt = (
         "The user is reviewing a Tally voucher draft.\n"
         f"Current draft: {current_voucher.model_dump_json()}\n"
-        f"Validation alerts: {json.dumps(validation.alerts)}\n\n"
-        "Extract any field corrections the user provided (set unchanged fields to null). "
-        "Set approved=true ONLY if the user clearly says Yes, Approve, Confirm, Save, or Go ahead "
-        "with no remaining unresolved errors. Put a short transcript of the user's message in transcript."
+        f"Validation alerts: {json.dumps(validation.alerts)}\n"
+        f"Missing fields: {json.dumps(validation.missing_fields)}\n\n"
+        "Transcribe what the user spoke or typed verbatim into `transcript`.\n"
+        "Extract any field corrections the user provided (set unchanged fields to null).\n"
+        "If only one field is listed in Missing fields (for example ['rate']) and the user simply "
+        "says a number or value (like '450' or 'four hundred fifty'), assign it to that missing field.\n"
+        "Set approved=true ONLY if the user clearly says Yes, Approve, Confirm, Save, or Go ahead."
     )
 
     contents: list = []
