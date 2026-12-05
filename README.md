@@ -1,5 +1,13 @@
 # VoiceLedger — TallyPrime Voice & PDF Stock Entry Agent
 
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![Google Gemini](https://img.shields.io/badge/Google%20Gemini-3.5%20Flash%20Lite-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)
+![Google ADK](https://img.shields.io/badge/Google%20ADK-Agent%20Orchestration-0F9D58?style=for-the-badge&logo=google&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-1.63-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)
+![Pydantic](https://img.shields.io/badge/Pydantic-Guardrails-E92063?style=for-the-badge&logo=pydantic&logoColor=white)
+![TallyPrime](https://img.shields.io/badge/TallyPrime-XML%20HTTP%20%3A9000-1E3A8A?style=for-the-badge)
+![Docker](https://img.shields.io/badge/Docker-Cloud%20Run%20Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+
 **VoiceLedger** is a voice-driven agentic accounting assistant for **TallyPrime** built with **Google Gemini**, **Google ADK**, and **Streamlit**. It eliminates manual 5–15 minute voucher data entry by extracting invoice PDFs and spoken/Hinglish stock entries into validated TallyPrime XML vouchers behind a strict deterministic guardrail layer and human-in-the-loop approval gate.
 
 ---
