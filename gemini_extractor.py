@@ -135,6 +135,7 @@ def parse_correction_or_approval(
         f"Missing fields: {json.dumps(validation.missing_fields)}\n\n"
         "Transcribe what the user spoke or typed verbatim into `transcript`.\n"
         "Extract any field corrections the user provided (set unchanged fields to null).\n"
+        "Normalize any spoken or written date into YYYY-MM-DD format (for example '2nd of December 2026' -> '2026-12-02').\n"
         "If only one field is listed in Missing fields (for example ['rate']) and the user simply "
         "says a number or value (like '450' or 'four hundred fifty'), assign it to that missing field.\n"
         "Set approved=true ONLY if the user clearly says Yes, Approve, Confirm, Save, or Go ahead."

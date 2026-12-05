@@ -112,15 +112,33 @@ def load_masters(path: Path = DEFAULT_MASTERS_PATH) -> dict:
 
 
 def parse_to_date(date_str: Optional[str]) -> dt.date:
-    """Parse common date formats; falls back to 2026-12-01 if missing/unparseable."""
+    """Parse numeric and natural-language date formats; falls back to 2026-12-01."""
     if not date_str or not date_str.strip():
         return dt.date(2026, 12, 1)
     s = date_str.strip()
-    for fmt in ("%Y%m%d", "%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d-%b-%Y", "%d-%b-%y", "%d.%m.%Y"):
-        try:
-            return dt.datetime.strptime(s, fmt).date()
-        except ValueError:
-            continue
+    formats = (
+        "%Y%m%d",
+        "%Y-%m-%d",
+        "%d-%m-%Y",
+        "%d/%m/%Y",
+        "%d-%b-%Y",
+        "%d-%b-%y",
+        "%d.%m.%Y",
+        "%d %B %Y",
+        "%d %b %Y",
+        "%B %d %Y",
+        "%b %d %Y",
+    )
+    cleaned = re.sub(r"(\d+)(st|nd|rd|th)\b", r"\1", s, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bof\b", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"[,]+", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    for candidate in (s, cleaned):
+        for fmt in formats:
+            try:
+                return dt.datetime.strptime(candidate, fmt).date()
+            except ValueError:
+                continue
     return dt.date(2026, 12, 1)
 
 
