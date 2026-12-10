@@ -166,6 +166,43 @@ class TestVoiceLedger(unittest.TestCase):
         self.assertGreaterEqual(len(at.metric), 4)
         self.assertGreaterEqual(len(at.button), 3)
 
+    def test_v1_multi_item_pdf_validation_and_xml(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            audit_path = tmp_dir / "audit_log.xlsx"
+            xml_path = tmp_dir / "voucher.xml"
+
+            multi = te.VoucherDraft(
+                voucher_type="Purchase",
+                date="14-12-2026",
+                invoice_no="V1-MULTI-01",
+                party_name="Sharma Traders",
+                charges=180.0,
+                amount=3680.0,
+                items=[
+                    te.LineItem(voucher_type="Purchase", hsn_sac="7318", item_name="Copper Wire", qty=10, unit="Kg", rate=150.0, amount=1500.0),
+                    te.LineItem(voucher_type="Purchase", hsn_sac="7318", item_name="PVC Conduit", qty=20, unit="Nos", rate=50.0, amount=1000.0),
+                    te.LineItem(voucher_type="Purchase", hsn_sac="7318", item_name="Steel Bolt", qty=10, unit="Nos", rate=100.0, amount=1000.0),
+                ],
+            )
+            val = te.validate_voucher(multi, audit_path=audit_path, edu_mode=True)
+            self.assertTrue(val.valid, f"Unexpected alerts: {val.alerts}")
+            self.assertEqual(val.normalized_voucher.qty, 40.0)
+            self.assertIsNone(val.normalized_voucher.rate)
+
+            res = te.push_to_tally(
+                val.normalized_voucher,
+                company="TEST2",
+                tally_url="http://127.0.0.1:59999",
+                xml_out_path=xml_path,
+                audit_path=audit_path,
+            )
+            root = ET.fromstring(res["xml"])
+            inv_nodes = root.findall(".//ALLINVENTORYENTRIES.LIST")
+            self.assertEqual(len(inv_nodes), 3)
+            # 1 Purchase voucher + 1 Charges Journal voucher
+            self.assertEqual(len(root.findall(".//VOUCHER")), 2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

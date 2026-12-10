@@ -17,6 +17,34 @@ from tally_engine import VoucherDraft, ValidationResult
 
 
 EXTRACTION_MODEL = "gemini-3.5-flash-lite"
+EXTRACTION_MODEL_CANDIDATES = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-2.5-pro",
+    "gemini-2.5-flash-lite",
+]
+
+
+def _generate_with_failsafe(client: genai.Client, contents: list, response_schema: type[BaseModel]):
+    last_exc: Optional[Exception] = None
+    for model_name in EXTRACTION_MODEL_CANDIDATES:
+        try:
+            return client.models.generate_content(
+                model=model_name,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    temperature=0.0,
+                    response_mime_type="application/json",
+                    response_schema=response_schema,
+                ),
+            )
+        except Exception as exc:
+            last_exc = exc
+            msg = str(exc).lower()
+            if any(tok in msg for tok in ("404", "not_found", "no longer available", "503", "unavailable", "429", "resource_exhausted")):
+                continue
+            raise
+    raise RuntimeError(f"All Gemini models failed: {last_exc}")
 
 
 class CorrectionPatch(BaseModel):
@@ -49,9 +77,12 @@ def extract_voucher_from_pdf(
     """Flow A: Extract structured voucher fields and confidence_flags from an invoice PDF."""
     client = get_genai_client(api_key)
     prompt = (
-        "Extract the single main stock purchase or sales voucher from this invoice PDF into JSON.\n"
+        "Extract ALL stock purchase or sales line items from this invoice PDF into JSON.\n"
         "Rules:\n"
         "- voucher_type must be 'Purchase' or 'Sales'.\n"
+        "- Put EVERY stock/security line item into `items` (`voucher_type`, `item_name`, `hsn_sac`, `qty`, `unit`, `rate`, `amount`).\n"
+        "- If it is a single-item invoice, ALSO populate top-level `item_name`, `qty`, `unit`, `rate`, `amount` (or leave summary when multiple items).\n"
+        "- Put taxes, GST, brokerage, STT, or extra levies into `charges` (0.0 if none) and bill total into `amount`.\n"
         "- If ANY field (rate, qty, amount, date, invoice_no, party_name, item_name) is missing, "
         "smudged, illegible, or marked '--'/'TBD'/'UNCLEAR', set that field to null and add its field name "
         "to confidence_flags. NEVER guess or calculate a missing rate or amount.\n"
@@ -60,17 +91,13 @@ def extract_voucher_from_pdf(
     if masters_hint:
         prompt += f"\nKnown masters for reference: {masters_hint}"
 
-    response = client.models.generate_content(
-        model=EXTRACTION_MODEL,
-        contents=[
+    response = _generate_with_failsafe(
+        client,
+        [
             types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf"),
             prompt,
         ],
-        config=types.GenerateContentConfig(
-            temperature=0.0,
-            response_mime_type="application/json",
-            response_schema=VoucherDraft,
-        ),
+        VoucherDraft,
     )
     return VoucherDraft.model_validate_json(response.text)
 
@@ -103,15 +130,7 @@ def extract_voucher_from_voice_or_text(
         contents.append(f"User input: {text}")
     contents.append(prompt)
 
-    response = client.models.generate_content(
-        model=EXTRACTION_MODEL,
-        contents=contents,
-        config=types.GenerateContentConfig(
-            temperature=0.0,
-            response_mime_type="application/json",
-            response_schema=VoucherDraft,
-        ),
-    )
+    response = _generate_with_failsafe(client, contents, VoucherDraft)
     draft = VoucherDraft.model_validate_json(response.text)
     transcript = text or f"[Voice audio parsed: {draft.voucher_type} {draft.qty} {draft.unit} {draft.item_name}]"
     return draft, transcript
@@ -148,13 +167,5 @@ def parse_correction_or_approval(
         contents.append(f"User reply: {text}")
     contents.append(prompt)
 
-    response = client.models.generate_content(
-        model=EXTRACTION_MODEL,
-        contents=contents,
-        config=types.GenerateContentConfig(
-            temperature=0.0,
-            response_mime_type="application/json",
-            response_schema=CorrectionPatch,
-        ),
-    )
+    response = _generate_with_failsafe(client, contents, CorrectionPatch)
     return CorrectionPatch.model_validate_json(response.text)

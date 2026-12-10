@@ -15,13 +15,14 @@
 ## Key Features
 
 - **Dual-Input Gemini Extraction (`gemini_extractor.py`)**
-  - **Flow A (PDF):** Extracts structured `Purchase` / `Sales` stock vouchers from uploaded invoice PDFs (plus 1-click sample bills for instant testing).
+  - **Flow A (PDF):** Extracts single-item and **multi-item** `Purchase` / `Sales` stock vouchers (including optional HSN/SAC codes and extra charges/levies) from uploaded invoice PDFs, with automatic Gemini model failover (`gemini-3.5-flash-lite` primary) and 1-click sample bills.
   - **Flow B (Voice / Text):** Parses direct 16 kHz WAV microphone recordings or text entries—including natural **English and Hinglish**—into structured voucher drafts.
 - **Deterministic Python Guardrails (`tally_engine.py`)**
-  - Fuzzy-matches party ledgers, stock items, and units against `masters.json`.
-  - Enforces `quantity × rate == amount` arithmetic checks.
+  - Fuzzy-matches party ledgers, stock items (per line item), and units against `masters.json`.
+  - Enforces per-line `quantity × rate == amount` and multi-item grand total arithmetic checks.
   - Checks `audit_log.xlsx` to block duplicate invoice numbers.
   - Optional **TallyPrime Educational Mode** date normalization (`1st`, `2nd`, or `31st` of the month).
+  - Emits multi-line `<ALLINVENTORYENTRIES.LIST>` XML with XML-safe entity escaping and optional charges Journal voucher.
 - **ADK Agent & Human Approval Gate (`agent.py`)**
   - Orchestrates `extract_voucher`, `validate_voucher_tool`, `apply_voice_correction`, and `approve_and_push_tally`.
   - Locks `approve_and_push_tally` until all guardrails pass and the user explicitly confirms via voice or UI button.

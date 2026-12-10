@@ -390,9 +390,34 @@ with left_col:
             c2.text_input("Invoice no.", value=draft.invoice_no or "MISSING", disabled=True)
             c1.text_input("Party ledger", value=draft.party_name or "MISSING", disabled=True)
             c2.text_input("Stock item", value=draft.item_name or "MISSING", disabled=True)
+            draft_items = getattr(draft, "items", []) or []
             c1.text_input("Quantity & unit", value=f"{draft.qty if draft.qty is not None else 'MISSING'} {draft.unit}", disabled=True)
-            c2.text_input("Unit rate", value=f"{draft.rate:.2f}" if draft.rate is not None else "NEEDS VOICE CHECK", disabled=True)
+            c2.text_input(
+                "Unit rate",
+                value=f"{draft.rate:.2f}" if draft.rate is not None else ("MULTI-LINE" if draft_items else "NEEDS VOICE CHECK"),
+                disabled=True,
+            )
             st.text_input("Total amount (Rs.)", value=f"{draft.amount:,.2f}" if draft.amount is not None else "MISSING", disabled=True)
+            if draft_items:
+                st.caption(f"Extracted line items ({len(draft_items)}):")
+                st.dataframe(
+                    pd.DataFrame(
+                        [
+                            {
+                                "Type": li.voucher_type,
+                                "Item": li.item_name,
+                                "HSN/SAC": li.hsn_sac or "-",
+                                "Qty": li.qty,
+                                "Unit": li.unit,
+                                "Rate": li.rate,
+                                "Amount": li.amount,
+                            }
+                            for li in draft_items
+                        ]
+                    ),
+                    width="stretch",
+                    hide_index=True,
+                )
 
 # Right Column: Gemini Live Voice Loop, Approval Gate & ADK Waterfall
 with right_col:

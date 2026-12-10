@@ -15,9 +15,13 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from html import escape
 from pathlib import Path
 from typing import Literal, Optional
+from xml.sax.saxutils import escape as _xml_escape
+
+
+def escape(text: str) -> str:
+    return _xml_escape(str(text), {'"': "&quot;"})
 
 from openpyxl import Workbook, load_workbook
 from pydantic import BaseModel, Field
@@ -57,16 +61,29 @@ AUDIT_HEADERS = [
 ]
 
 
+class LineItem(BaseModel):
+    voucher_type: Literal["Purchase", "Sales"] = Field(default="Purchase")
+    hsn_sac: Optional[str] = Field(default=None, description="Optional HSN/SAC code")
+    item_name: str = Field(description="Stock item name")
+    qty: float = Field(description="Quantity")
+    unit: str = Field(default="Nos", description="Unit of measure (e.g., Nos, Boxes, Kg, Mtr)")
+    rate: float = Field(description="Unit rate")
+    amount: float = Field(description="Line amount")
+
+
 class VoucherDraft(BaseModel):
     voucher_type: Literal["Purchase", "Sales"] = Field(default="Purchase")
     date: Optional[str] = Field(default=None, description="Invoice date (YYYY-MM-DD, DD-MM-YYYY, or YYYYMMDD)")
     invoice_no: Optional[str] = Field(default=None, description="Supplier invoice / voucher reference number")
     party_name: Optional[str] = Field(default=None, description="Supplier or customer ledger name")
-    item_name: Optional[str] = Field(default=None, description="Stock item name")
-    qty: Optional[float] = Field(default=None, description="Quantity")
+    item_name: Optional[str] = Field(default=None, description="Stock item name (single-item or summary)")
+    hsn_sac: Optional[str] = Field(default=None, description="Optional HSN/SAC code")
+    qty: Optional[float] = Field(default=None, description="Quantity (single-item or total qty)")
     unit: str = Field(default="Nos", description="Unit of measure (e.g., Nos, Boxes, Kg, Mtr)")
-    rate: Optional[float] = Field(default=None, description="Unit rate")
+    rate: Optional[float] = Field(default=None, description="Unit rate (single-item)")
+    charges: float = Field(default=0.0, description="Additional taxes / freight / levies")
     amount: Optional[float] = Field(default=None, description="Total line/voucher amount")
+    items: list[LineItem] = Field(default_factory=list, description="All stock line items for multi-item PDFs")
     narration: Optional[str] = Field(default=None, description="Optional voucher narration")
     confidence_flags: list[str] = Field(default_factory=list, description="Fields marked unclear/missing during extraction")
 
@@ -218,25 +235,58 @@ def fuzzy_resolve_voucher(draft: VoucherDraft, masters: dict) -> tuple[VoucherDr
         for a in i.get("aliases", []):
             item_aliases[a.lower()] = i["name"]
 
-    if updated.item_name:
-        matched_item, note = _fuzzy_match(updated.item_name, item_names, item_aliases)
-        updated.item_name = matched_item
-        if note:
-            notes.append(note)
-        if matched_item in item_units and (not updated.unit or updated.unit == "Nos"):
-            updated.unit = item_units[matched_item]
-
     unit_names = [u["name"] for u in masters.get("units", [])]
     unit_aliases: dict[str, str] = {}
     for u in masters.get("units", []):
         for a in u.get("aliases", []):
             unit_aliases[a.lower()] = u["name"]
 
-    if updated.unit:
-        matched_unit, note = _fuzzy_match(updated.unit, unit_names, unit_aliases, threshold=65)
-        updated.unit = matched_unit
-        if note and "Unmatched" not in note:
-            notes.append(note)
+    if updated.items:
+        seen_notes = set(notes)
+        for li in updated.items:
+            m_item, inote = _fuzzy_match(li.item_name, item_names, item_aliases)
+            li.item_name = m_item
+            if inote and inote not in seen_notes:
+                notes.append(inote)
+                seen_notes.add(inote)
+            if m_item in item_units and (not li.unit or li.unit == "Nos"):
+                li.unit = item_units[m_item]
+            m_unit, unote = _fuzzy_match(li.unit, unit_names, unit_aliases, threshold=65)
+            li.unit = m_unit
+            if unote and "Unmatched" not in unote and unote not in seen_notes:
+                notes.append(unote)
+                seen_notes.add(unote)
+        if len(updated.items) == 1:
+            only = updated.items[0]
+            updated.voucher_type = only.voucher_type
+            updated.item_name = only.item_name
+            updated.hsn_sac = only.hsn_sac or updated.hsn_sac
+            updated.qty = only.qty
+            updated.unit = only.unit
+            updated.rate = only.rate
+        else:
+            updated.item_name = f"{len(updated.items)} items ({updated.items[0].item_name}...)"
+            hsn_vals = list(dict.fromkeys(li.hsn_sac.strip() for li in updated.items if li.hsn_sac))
+            if hsn_vals:
+                updated.hsn_sac = ", ".join(hsn_vals)
+            updated.qty = round(sum(li.qty for li in updated.items), 4)
+            units_seen = list(dict.fromkeys(li.unit for li in updated.items if li.unit))
+            updated.unit = "/".join(units_seen) if len(units_seen) > 1 else (units_seen[0] if units_seen else "Nos")
+            updated.rate = None
+    else:
+        if updated.item_name:
+            matched_item, note = _fuzzy_match(updated.item_name, item_names, item_aliases)
+            updated.item_name = matched_item
+            if note:
+                notes.append(note)
+            if matched_item in item_units and (not updated.unit or updated.unit == "Nos"):
+                updated.unit = item_units[matched_item]
+
+        if updated.unit:
+            matched_unit, note = _fuzzy_match(updated.unit, unit_names, unit_aliases, threshold=65)
+            updated.unit = matched_unit
+            if note and "Unmatched" not in note:
+                notes.append(note)
 
     return updated, notes
 
@@ -275,33 +325,64 @@ def validate_voucher(
     missing: list[str] = []
     if not resolved.party_name:
         missing.append("party_name")
-    if not resolved.item_name:
-        missing.append("item_name")
-    if resolved.qty is None or resolved.qty <= 0:
-        missing.append("qty")
-    if resolved.rate is None or resolved.rate <= 0:
-        missing.append("rate")
     if not resolved.invoice_no:
         missing.append("invoice_no")
 
-    # Deterministic Python math: compute amount if missing, else verify qty * rate == amount
     math_mismatch: Optional[str] = None
-    if resolved.qty is not None and resolved.qty > 0 and resolved.rate is not None and resolved.rate > 0:
-        try:
-            expected_amt = _d2(Decimal(str(resolved.qty)) * Decimal(str(resolved.rate)))
+    charges_d = _d2(resolved.charges or 0.0)
+    if resolved.items:
+        line_sum = Decimal("0.00")
+        for idx, li in enumerate(resolved.items, 1):
+            if not li.item_name or li.qty <= 0 or li.rate <= 0:
+                missing.append(f"items[{idx}]")
+                continue
+            li.amount = abs(li.amount)
+            exp_li = _d2(Decimal(str(li.qty)) * Decimal(str(li.rate)))
+            got_li = _d2(li.amount)
+            if abs(exp_li - got_li) > Decimal("0.50"):
+                math_mismatch = (
+                    f"Line {idx} ({li.item_name}) math mismatch: {li.qty} x {li.rate:.2f} = {exp_li:.2f}, "
+                    f"but extracted line amount is {got_li:.2f}."
+                )
+                break
+            line_sum += got_li
+        if math_mismatch is None:
+            expected_total = line_sum + charges_d
             if resolved.amount is None or resolved.amount <= 0:
-                resolved.amount = float(expected_amt)
+                resolved.amount = float(expected_total)
             else:
-                got_amt = _d2(resolved.amount)
-                if abs(expected_amt - got_amt) > Decimal("0.01"):
+                got_total = _d2(resolved.amount)
+                if abs(expected_total - got_total) > Decimal("2.50"):
                     math_mismatch = (
-                        f"Math mismatch: {resolved.qty} x {resolved.rate:.2f} = {expected_amt:.2f}, "
-                        f"but extracted amount is {got_amt:.2f}."
+                        f"Multi-item math mismatch: lines={line_sum:.2f} + charges={charges_d:.2f} = "
+                        f"{expected_total:.2f}, but extracted total is {got_total:.2f}."
                     )
-        except InvalidOperation:
-            math_mismatch = "Invalid numeric values for qty, rate, or amount."
-    elif resolved.amount is None or resolved.amount <= 0:
-        missing.append("amount")
+    else:
+        if not resolved.item_name:
+            missing.append("item_name")
+        if resolved.qty is None or resolved.qty <= 0:
+            missing.append("qty")
+        if resolved.rate is None or resolved.rate <= 0:
+            missing.append("rate")
+
+        # Deterministic Python math: compute amount if missing, else verify qty * rate == amount
+        if resolved.qty is not None and resolved.qty > 0 and resolved.rate is not None and resolved.rate > 0:
+            try:
+                expected_amt = _d2(Decimal(str(resolved.qty)) * Decimal(str(resolved.rate))) + charges_d
+                if resolved.amount is None or resolved.amount <= 0:
+                    resolved.amount = float(expected_amt)
+                else:
+                    got_amt = _d2(resolved.amount)
+                    tol = Decimal("1.00") if charges_d > Decimal("0.00") else Decimal("0.01")
+                    if abs(expected_amt - got_amt) > tol:
+                        math_mismatch = (
+                            f"Math mismatch: {resolved.qty} x {resolved.rate:.2f} = {expected_amt:.2f}, "
+                            f"but extracted amount is {got_amt:.2f}."
+                        )
+            except InvalidOperation:
+                math_mismatch = "Invalid numeric values for qty, rate, or amount."
+        elif resolved.amount is None or resolved.amount <= 0:
+            missing.append("amount")
 
     # Include any extractor confidence flags that haven't been cleared yet
     for flag in resolved.confidence_flags:
@@ -346,59 +427,61 @@ def build_voucher_xml(
     masters: Optional[dict] = None,
     edu_mode: bool = True,
 ) -> tuple[str, str, str]:
-    """Return (xml_payload, remote_id, norm_date)."""
+    """Return (xml_payload, remote_id, norm_date). Supports single and multi-item vouchers."""
     masters_data = masters or load_masters()
     norm_date = normalize_date_for_edu(voucher.date, edu_mode=edu_mode)
     remote_id = make_remote_id(voucher, norm_date)
 
-    is_purchase = voucher.voucher_type == "Purchase"
-    trade_ledger = masters_data.get("trade_ledgers", {}).get(
-        voucher.voucher_type,
-        "Purchase Account" if is_purchase else "Sales Account",
-    )
-    qty = voucher.qty or 0
-    rate = voucher.rate or 0
-    amount = _d2(voucher.amount if voucher.amount is not None else Decimal(str(qty)) * Decimal(str(rate)))
-
-    inv_pos = "Yes" if is_purchase else "No"
-    inv_amt = f"-{amount:.2f}" if is_purchase else f"{amount:.2f}"
-    party_pos = "No" if is_purchase else "Yes"
-    party_amt = f"{amount:.2f}" if is_purchase else f"-{amount:.2f}"
-
-    qty_display = f"{int(qty)}" if float(qty).is_integer() else f"{qty:g}"
-    qty_str = f" {qty_display} {voucher.unit}"
-    rate_str = f"{rate:.2f}/{voucher.unit}"
     ref = voucher.invoice_no or f"VL-{norm_date}"
     narration = voucher.narration or f"VoiceLedger {voucher.voucher_type} {ref}"
 
-    xml = f"""<ENVELOPE>
- <HEADER>
-  <TALLYREQUEST>Import Data</TALLYREQUEST>
- </HEADER>
- <BODY>
-  <IMPORTDATA>
-   <REQUESTDESC>
-    <REPORTNAME>Vouchers</REPORTNAME>
-    <STATICVARIABLES>
-     <SVCURRENTCOMPANY>{escape(company)}</SVCURRENTCOMPANY>
-    </STATICVARIABLES>
-   </REQUESTDESC>
-   <REQUESTDATA>
-    <TALLYMESSAGE xmlns:UDF="TallyUDF">
-     <VOUCHER REMOTEID="{escape(remote_id)}" VCHTYPE="{escape(voucher.voucher_type)}" ACTION="Create" OBJVIEW="Invoice Voucher View">
-      <DATE>{escape(norm_date)}</DATE>
-      <REFERENCEDATE>{escape(norm_date)}</REFERENCEDATE>
-      <NARRATION>{escape(narration)}</NARRATION>
-      <VOUCHERTYPENAME>{escape(voucher.voucher_type)}</VOUCHERTYPENAME>
-      <PARTYLEDGERNAME>{escape(voucher.party_name or '')}</PARTYLEDGERNAME>
-      <PARTYNAME>{escape(voucher.party_name or '')}</PARTYNAME>
-      <REFERENCE>{escape(ref)}</REFERENCE>
-      <PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>
-      <VCHENTRYMODE>Item Invoice</VCHENTRYMODE>
-      <EFFECTIVEDATE>{escape(norm_date)}</EFFECTIVEDATE>
-      <ISINVOICE>Yes</ISINVOICE>
-      <ALLINVENTORYENTRIES.LIST>
-       <STOCKITEMNAME>{escape(voucher.item_name or '')}</STOCKITEMNAME>
+    if voucher.items:
+        lines = list(voucher.items)
+    else:
+        qty = voucher.qty or 0.0
+        rate = voucher.rate or 0.0
+        amt = float(
+            _d2(voucher.amount if voucher.amount is not None else Decimal(str(qty)) * Decimal(str(rate)))
+        )
+        lines = [
+            LineItem(
+                voucher_type=voucher.voucher_type,
+                hsn_sac=voucher.hsn_sac,
+                item_name=voucher.item_name or "",
+                qty=qty,
+                unit=voucher.unit,
+                rate=rate,
+                amount=amt,
+            )
+        ]
+
+    messages: list[str] = []
+    for idx, vtype in enumerate(("Purchase", "Sales")):
+        grp = [li for li in lines if li.voucher_type == vtype]
+        if not grp:
+            continue
+        is_purchase = vtype == "Purchase"
+        trade_ledger = masters_data.get("trade_ledgers", {}).get(
+            vtype,
+            "Purchase Account" if is_purchase else "Sales Account",
+        )
+        inv_pos = "Yes" if is_purchase else "No"
+        party_pos = "No" if is_purchase else "Yes"
+        total_amt = sum((_d2(li.amount) for li in grp), Decimal("0.00"))
+        party_amt = f"{total_amt:.2f}" if is_purchase else f"-{total_amt:.2f}"
+        rid = remote_id if len(messages) == 0 else f"{remote_id}-{idx + 1}"
+
+        inv_blocks: list[str] = []
+        for li in grp:
+            li_amt = _d2(li.amount)
+            inv_amt = f"-{li_amt:.2f}" if is_purchase else f"{li_amt:.2f}"
+            qty_display = f"{int(li.qty)}" if float(li.qty).is_integer() else f"{li.qty:g}"
+            qty_str = f" {qty_display} {li.unit}"
+            rate_str = f"{li.rate:.2f}/{li.unit}"
+            hsn_tags = f"\n       <HSNCODE>{escape(li.hsn_sac)}</HSNCODE>" if li.hsn_sac else ""
+            inv_blocks.append(
+                f"""      <ALLINVENTORYENTRIES.LIST>
+       <STOCKITEMNAME>{escape(li.item_name)}</STOCKITEMNAME>{hsn_tags}
        <ISDEEMEDPOSITIVE>{inv_pos}</ISDEEMEDPOSITIVE>
        <ISAUTONEGATE>No</ISAUTONEGATE>
        <RATE>{escape(rate_str)}</RATE>
@@ -418,7 +501,24 @@ def build_voucher_xml(
         <ISPARTYLEDGER>No</ISPARTYLEDGER>
         <AMOUNT>{inv_amt}</AMOUNT>
        </ACCOUNTINGALLOCATIONS.LIST>
-      </ALLINVENTORYENTRIES.LIST>
+      </ALLINVENTORYENTRIES.LIST>"""
+            )
+        inv_xml = "\n".join(inv_blocks)
+        messages.append(
+            f"""    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <VOUCHER REMOTEID="{escape(remote_id if len(messages) == 0 else rid)}" VCHTYPE="{escape(vtype)}" ACTION="Create" OBJVIEW="Invoice Voucher View">
+      <DATE>{escape(norm_date)}</DATE>
+      <REFERENCEDATE>{escape(norm_date)}</REFERENCEDATE>
+      <NARRATION>{escape(narration)}</NARRATION>
+      <VOUCHERTYPENAME>{escape(vtype)}</VOUCHERTYPENAME>
+      <PARTYLEDGERNAME>{escape(voucher.party_name or '')}</PARTYLEDGERNAME>
+      <PARTYNAME>{escape(voucher.party_name or '')}</PARTYNAME>
+      <REFERENCE>{escape(ref)}</REFERENCE>
+      <PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>
+      <VCHENTRYMODE>Item Invoice</VCHENTRYMODE>
+      <EFFECTIVEDATE>{escape(norm_date)}</EFFECTIVEDATE>
+      <ISINVOICE>Yes</ISINVOICE>
+{inv_xml}
       <LEDGERENTRIES.LIST>
        <LEDGERNAME>{escape(voucher.party_name or '')}</LEDGERNAME>
        <ISDEEMEDPOSITIVE>{party_pos}</ISDEEMEDPOSITIVE>
@@ -426,7 +526,51 @@ def build_voucher_xml(
        <AMOUNT>{party_amt}</AMOUNT>
       </LEDGERENTRIES.LIST>
      </VOUCHER>
-    </TALLYMESSAGE>
+    </TALLYMESSAGE>"""
+        )
+
+    charges_d = _d2(voucher.charges or 0.0)
+    if charges_d > Decimal("0.00"):
+        charges_ledger = masters_data.get("trade_ledgers", {}).get("Charges", "Profit & Loss A/c")
+        messages.append(
+            f"""    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <VOUCHER REMOTEID="{escape(remote_id)}-chg" VCHTYPE="Journal" ACTION="Create" OBJVIEW="Accounting Voucher View">
+      <DATE>{escape(norm_date)}</DATE>
+      <REFERENCEDATE>{escape(norm_date)}</REFERENCEDATE>
+      <NARRATION>{escape(f'Charges & Levies {ref}')}</NARRATION>
+      <VOUCHERTYPENAME>Journal</VOUCHERTYPENAME>
+      <REFERENCE>{escape(ref)}</REFERENCE>
+      <EFFECTIVEDATE>{escape(norm_date)}</EFFECTIVEDATE>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>{escape(charges_ledger)}</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+       <AMOUNT>-{charges_d:.2f}</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>{escape(voucher.party_name or '')}</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+       <ISPARTYLEDGER>Yes</ISPARTYLEDGER>
+       <AMOUNT>{charges_d:.2f}</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+     </VOUCHER>
+    </TALLYMESSAGE>"""
+        )
+
+    body_msgs = "\n".join(messages)
+    xml = f"""<ENVELOPE>
+ <HEADER>
+  <TALLYREQUEST>Import Data</TALLYREQUEST>
+ </HEADER>
+ <BODY>
+  <IMPORTDATA>
+   <REQUESTDESC>
+    <REPORTNAME>Vouchers</REPORTNAME>
+    <STATICVARIABLES>
+     <SVCURRENTCOMPANY>{escape(company)}</SVCURRENTCOMPANY>
+    </STATICVARIABLES>
+   </REQUESTDESC>
+   <REQUESTDATA>
+{body_msgs}
    </REQUESTDATA>
   </IMPORTDATA>
  </BODY>
