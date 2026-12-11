@@ -37,7 +37,6 @@ from tally_engine import (  # noqa: E402
     DEFAULT_TALLY_URL,
     DEFAULT_VOUCHER_XML_PATH,
     VoucherDraft,
-    build_masters_xml,
     check_tally_connectivity,
     load_masters,
     push_to_tally,
@@ -249,14 +248,6 @@ with st.sidebar:
                 f"Synced {summary['party_ledgers']} parties, {summary['stock_items']} items, {summary['units']} units.",
                 icon=":material/check_circle:",
             )
-        masters_xml_text = build_masters_xml(company_name, DEFAULT_MASTERS_PATH)
-        st.download_button(
-            "Download masters.xml",
-            data=masters_xml_text.encode("utf-8"),
-            file_name="masters.xml",
-            mime="application/xml",
-            width="stretch",
-        )
 
 
 # Header & Metrics Bar
